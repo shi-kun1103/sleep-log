@@ -1,0 +1,241 @@
+<!DOCTYPE html>
+<html lang="ja"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#0b1530">
+<title>睡眠ログ</title>
+<style>
+/* VOICE 静かな夜と、翌朝の落ち着いた振り返り
+   IDEA 枕元の夜光時計と、朝に読む一晩の記録カード
+   PICTURE 一晩の体動の波と、その下の睡眠段階の帯
+   COLOUR/TYPE 深い紺・月の黄・段階ごとの青と橙、日本語ゴシック
+   LAYOUT 1カラム、スマホ優先、最大680px */
+:root{color-scheme:dark;--bg:#0b1530;--card:#13214a;--card2:#1a2b5e;--line:#2a3d7e;--ink:#eef2fb;--mut:#a3b0d2;--moon:#ffd27a;--deep:#4466ea;--light:#93b4ff;--wake:#ffb04a;--act:#6ee7a8}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.6 "Hiragino Sans","Noto Sans JP","Yu Gothic UI",system-ui,sans-serif;overflow-x:clip;-webkit-tap-highlight-color:transparent}
+main{max-width:680px;margin:0 auto;padding:16px 16px 48px}
+h1{font-size:32px;line-height:1.1;margin:0}h2{font-size:19px;margin:0 0 10px}h3{font-size:15px;margin:12px 0 4px}
+.card{background:var(--card);border-radius:18px;padding:18px;margin-top:14px}
+.mut{color:var(--mut);font-size:14px}
+button,.btn{font:inherit;color:inherit;background:var(--card2);border:1px solid var(--line);border-radius:12px;min-height:44px;padding:8px 16px;cursor:pointer;display:inline-flex;align-items:center;justify-content:center}
+button:disabled{opacity:.35;cursor:default}
+button:focus-visible,.btn:focus-within{outline:3px solid var(--moon);outline-offset:2px}
+.pri{background:var(--moon);color:#1b1a10;border:0;font-weight:700}
+.row{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
+[hidden]{display:none!important}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style></head><body>
+
+<main id="home">
+<style>
+.hero{display:grid;grid-template-columns:minmax(0,1fr) 112px;gap:14px;align-items:center;background:linear-gradient(160deg,#1a2d66,#0b1530 75%);border-radius:22px;padding:22px}
+.hero svg{width:112px;height:112px}
+.go{width:100%;min-height:64px;font-size:20px;margin-top:16px;border-radius:16px}
+.meter{height:12px;background:var(--bg);border-radius:6px;overflow:hidden;margin-top:10px}.meter i{display:block;height:100%;width:0;background:var(--act);transition:width .2s}
+.warn{border-left:4px solid var(--wake)}
+.tr{display:grid;grid-template-columns:5.4em minmax(0,1fr) 6.6em;gap:8px;align-items:center;padding:4px 0;border:0;background:none;width:100%;text-align:left;min-height:40px;border-radius:8px}
+.track{display:block;height:14px;border-radius:7px;background:linear-gradient(to right,transparent calc(66.67% - 1px),#ffffff40 calc(66.67% - 1px) 66.67%,transparent 66.67%),var(--bg)}
+.bar{display:block;height:100%;border-radius:7px;background:var(--light)}.bar.s{background:var(--wake)}
+.tr .v{text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums;font-size:14px}
+.ref{position:relative;height:18px;margin:0 calc(6.6em + 8px) 0 calc(5.4em + 8px)}.ref span{position:absolute;font-size:12px;color:var(--mut);transform:translateX(-50%)}
+input[type=range]{width:100%;accent-color:var(--moon);height:44px}
+</style>
+<div class="hero"><div><h1>睡眠ログ</h1><p class="mut" style="margin:10px 0 0">スマホの加速度センサーで一晩の体の動きを記録し、翌朝に分析します。データはこの端末のブラウザ内にだけ保存され、外部には送信されません。</p></div>
+<svg viewBox="0 0 112 112" aria-hidden="true"><circle cx="56" cy="56" r="40" fill="var(--moon)"/><circle cx="74" cy="44" r="36" fill="#14265a"/><circle cx="22" cy="22" r="2" fill="#fff" opacity=".8"/><circle cx="96" cy="88" r="1.6" fill="#fff" opacity=".6"/><circle cx="90" cy="14" r="1.4" fill="#fff" opacity=".7"/><circle cx="14" cy="92" r="1.2" fill="#fff" opacity=".5"/></svg></div>
+<div id="env" class="card warn" hidden></div>
+<p class="mut" id="origin" style="margin:10px 4px 0;overflow-wrap:anywhere"></p>
+<div id="resume" class="card warn" hidden><h2>前回の計測が終了していません</h2><p class="mut" id="resumeTxt" style="margin-top:0"></p><div class="row"><button class="pri" id="rsGo">続きから再開</button><button id="rsSave">ここまでで保存</button><button id="rsDrop">破棄</button></div></div>
+<button class="pri go" id="goBtn">おやすみ（計測を開始）</button>
+<div class="card"><h2>計測のしかた</h2><ol class="mut" style="margin:0;padding-left:1.3em">
+<li>充電ケーブルをつなぎ、画面の明るさを最小にします</li>
+<li>スマホの画面を上にして、枕の横のマットレスの上に置きます（毎晩同じ位置に）</li>
+<li>「おやすみ」を押したら、このページを開いたままにします。ほかのアプリに切り替えたり電源ボタンで画面を消したりすると、計測が止まります</li>
+<li>朝は「おはよう」を長押しして終了します</li></ol>
+<button id="chk" style="margin-top:14px">センサーを確認</button><div class="meter"><i id="mtr"></i></div><p class="mut" id="chkTxt" style="margin:6px 0 0">押したあとスマホを軽く揺らして、バーが動くか確認できます。</p></div>
+<div class="card"><h2>最近の睡眠時間</h2><div id="trend"></div></div>
+<div class="card"><h2>設定とデータ</h2>
+<label for="sens">動きへの感度：<b id="sensV"></b></label><input type="range" id="sens" min="1" max="5" step="1">
+<p class="mut" style="margin:0 0 14px">感度を上げると、小さな動きでも「起きている」と判定しやすくなります。実感より長く眠った判定になる日が多ければ上げてください。過去の記録にも反映されます。</p>
+<div class="row"><button id="exp">データを書き出す</button><label class="btn" for="imp">読み込む</label><input type="file" id="imp" accept="application/json,.json" hidden><button id="smp">サンプルを追加</button></div>
+<p class="mut" style="margin:10px 0 0">ブラウザのデータを消去すると記録も消えます。ときどき書き出して保管してください。</p></div>
+</main>
+
+<section id="night" hidden>
+<style>
+#night{position:fixed;inset:0;background:#000;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;color:#3f4b6c;padding:24px;text-align:center}
+#nclock{font-size:clamp(64px,22vw,120px);font-weight:300;line-height:1;font-variant-numeric:tabular-nums}
+#ndot{width:8px;height:8px;border-radius:50%;display:inline-block;margin-right:6px;vertical-align:1px}
+#stop{margin-top:32px;background:#0c111e;border:1px solid #1c2540;color:#5a6890;min-height:64px;width:min(320px,100%);border-radius:32px;position:relative;overflow:hidden;touch-action:none;user-select:none;-webkit-user-select:none}
+#stopP{position:absolute;left:0;top:0;bottom:0;width:0;background:#1d3756}#stop span{position:relative}
+</style>
+<div id="nclock">--:--</div><div id="nel" style="font-size:15px"></div><div style="font-size:13px"><span id="ndot"></span><span id="wl"></span></div>
+<button id="stop"><i id="stopP"></i><span>おはよう（長押しで終了）</span></button>
+</section>
+
+<main id="report" hidden>
+<style>
+.top{display:flex;align-items:center;gap:8px}.top h1{font-size:24px;flex:1;text-align:right}
+.sc{display:grid;grid-template-columns:120px minmax(0,1fr);gap:18px;align-items:center}
+.ring{width:120px;height:120px}
+.big div{font-size:13px;color:var(--mut)}.big b{display:block;font-size:clamp(24px,7vw,30px);line-height:1.2;white-space:nowrap;margin-bottom:6px;font-variant-numeric:tabular-nums}
+.stats{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px 16px}
+.stats div{font-size:13px;color:var(--mut)}.stats b{display:block;font-size:19px;color:var(--ink);white-space:nowrap;font-variant-numeric:tabular-nums}
+.fig{position:relative;height:240px;margin-top:4px}.fig>svg{position:absolute;inset:0;width:100%;height:100%}
+.lg{display:flex;gap:6px 14px;flex-wrap:wrap;font-size:13px;color:var(--mut);margin-top:8px}.lg i{display:inline-block;width:12px;height:12px;border-radius:3px;margin-right:5px;vertical-align:-1px}
+ul.ev{margin:0;padding-left:1.2em}ul.ev li{margin:4px 0}
+.moods{display:flex;gap:8px}.moods button{flex:1;padding:6px 0;font-size:14px}.moods button[aria-pressed=true]{background:var(--moon);color:#1b1a10;border-color:var(--moon)}
+.tag{font-size:12px;background:var(--card2);border-radius:6px;padding:2px 8px;color:var(--mut)}
+@media(max-width:420px){.sc{grid-template-columns:96px minmax(0,1fr)}.ring{width:96px;height:96px}}
+</style>
+<div class="top"><button id="back">‹ ホーム</button><h1 id="rDate"></h1></div>
+<div class="row" style="justify-content:space-between;margin-top:10px"><button id="prev">‹ 前の日</button><span id="rTag"></span><button id="next">次の日 ›</button></div>
+<div class="card sc"><svg class="ring" id="ring" viewBox="0 0 120 120"></svg><div class="big" id="big"></div></div>
+<div class="card"><div class="stats" id="stats"></div></div>
+<div class="card"><h2>一晩の体の動き</h2><div class="fig"><svg id="g"></svg></div>
+<div class="lg"><span><i style="background:var(--act)"></i>体の動き</span><span><i style="background:var(--deep)"></i>深い眠り</span><span><i style="background:var(--light)"></i>浅い眠り</span><span><i style="background:var(--wake)"></i>起きている</span><span><i style="background:#3a4566"></i>計測なし</span></div></div>
+<div class="card"><h2>評価</h2><div id="ev"></div></div>
+<div class="card"><h2>目覚めの気分</h2><div class="moods" id="moods"></div></div>
+<div class="card"><p class="mut" style="margin-top:0">体の動きから推定した結果です。脳波を測る医療機関の検査とは異なります。スコアは睡眠時間・睡眠効率・寝つき・途中の目覚めから算出しています。</p><button id="del">この記録を削除</button></div>
+</main>
+<div id="toast" hidden style="position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:#eef2fb;color:#0b1530;padding:10px 18px;border-radius:12px;font-size:14px;max-width:90vw;z-index:9"></div>
+
+<script>
+{
+const KEY='sleeplog.v1',CUR='sleeplog.cur',SET='sleeplog.set',EP=30000;
+const $=s=>document.getElementById(s);
+const load=(k,d)=>{try{const v=localStorage.getItem(k);return v?JSON.parse(v):d}catch(e){return d}};
+const save=(k,v)=>{try{localStorage.setItem(k,JSON.stringify(v));return true}catch(e){return false}};
+const drop=k=>{try{localStorage.removeItem(k)}catch(e){}};
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const pad=n=>String(n).padStart(2,'0');
+const WD='日月火水木金土';
+const hm=t=>{const d=new Date(t);return d.getHours()+':'+pad(d.getMinutes())};
+const dur=m=>{m=Math.round(m);return m<60?m+'分':Math.floor(m/60)+'時間'+(m%60)+'分'};
+const md=t=>{const d=new Date(t);return (d.getMonth()+1)+'/'+d.getDate()+'('+WD[d.getDay()]+')'};
+const dl=t=>{const d=new Date(t);return (d.getMonth()+1)+'月'+d.getDate()+'日('+WD[d.getDay()]+')'};
+const cl=x=>Math.max(0,Math.min(1,x));
+let nights=load(KEY,[]);if(!Array.isArray(nights))nights=[];
+let set=load(SET,{sens:3});
+let cur=null,delArm=false;
+function toast(t){const e=$('toast');e.textContent=t;e.hidden=false;clearTimeout(toast.t);toast.t=setTimeout(()=>{e.hidden=true},3500)}
+function show(id){for(const v of['home','night','report'])$(v).hidden=v!==id;scrollTo(0,0)}
+function store(){if(!save(KEY,nights))toast('保存できませんでした。ブラウザの保存領域を確認してください')}
+
+/* センサー */
+let mv=null,acc={ss:0,n:0},live=0,lastEvt=0,motionOn=false;
+function onMotion(e){const g=e.accelerationIncludingGravity;if(!g||g.x==null)return;const v=[g.x,g.y,g.z];if(!mv){mv=v;return}let s=0;for(let i=0;i<3;i++){mv[i]=mv[i]*.97+v[i]*.03;const d=v[i]-mv[i];s+=d*d}acc.ss+=s;acc.n++;live=live*.85+Math.sqrt(s)*.15;lastEvt=Date.now()}
+async function enableMotion(){if(motionOn)return'ok';if(typeof DeviceMotionEvent==='undefined')return'unsupported';if(typeof DeviceMotionEvent.requestPermission==='function'){try{const r=await DeviceMotionEvent.requestPermission();if(r!=='granted'){motionMsg.denied=window.isSecureContext?'センサーの利用が許可されませんでした（結果：'+r+'）。Chromeのサイト設定で「モーションセンサー」を許可してください。':'センサーの利用が許可されませんでした。HTTPSではない開き方のため、ブラウザがセンサーを止めています。';return'denied'}}catch(e){motionMsg.denied='センサーの許可を求められませんでした（'+(e&&e.name||'エラー')+'）。';return'denied'}}addEventListener('devicemotion',onMotion);motionOn=true;return'ok'}
+const motionMsg={unsupported:'このブラウザは加速度センサーに対応していません。',denied:'センサーの利用が許可されませんでした。'};
+let chkT=null;
+$('chk').onclick=async()=>{const r=await enableMotion();if(r!=='ok'){$('chkTxt').textContent=motionMsg[r];return}const t0=Date.now();clearInterval(chkT);chkT=setInterval(()=>{$('mtr').style.width=Math.min(100,Math.max(0,(Math.log10(live+1e-5)+2.6)*40))+'%';const el=Date.now()-t0;if(el>2500&&Date.now()-lastEvt>2000)$('chkTxt').textContent='センサーの値を受け取れていません。HTTPSのページで開いているか確認してください。';else if(el>600)$('chkTxt').textContent='センサーは動作しています。揺らすとバーが伸びます。';if(el>20000){clearInterval(chkT);$('mtr').style.width='0'}},200)};
+
+/* 計測 */
+let rec=null,timer=null,wl=null;
+async function lock(){try{if('wakeLock' in navigator){wl=await navigator.wakeLock.request('screen');return true}}catch(e){}return false}
+async function run(r){const m=await enableMotion();if(m!=='ok'){toast(motionMsg[m]);return}rec=r;acc={ss:0,n:0};mv=null;save(CUR,rec);clearInterval(timer);timer=setInterval(tick,1000);show('night');tick();const ok=await lock();$('wl').textContent=ok?'画面は自動では消えません':'画面が自動で消えないよう、端末の設定を確認してください'}
+function tick(){const now=Date.now();if(now>=rec.start+(rec.act.length+1)*EP){rec.act.push(acc.n>=5?+Math.sqrt(acc.ss/acc.n).toFixed(5):null);acc={ss:0,n:0};while(now>=rec.start+(rec.act.length+1)*EP)rec.act.push(null);save(CUR,rec)}$('nclock').textContent=hm(now);$('nel').textContent='計測中 '+dur((now-rec.start)/60000);$('ndot').style.background=now-lastEvt<3000?'#2f7a55':'#6a2c2c'}
+function finish(){clearInterval(timer);timer=null;const r=rec;rec=null;if(!r)return;const tail=Date.now()-(r.start+r.act.length*EP);if(acc.n>=5&&tail>10000&&tail<EP)r.act.push(+Math.sqrt(acc.ss/acc.n).toFixed(5));acc={ss:0,n:0};try{if(wl)wl.release()}catch(e){}wl=null;drop(CUR);
+ if(r.act.length<20){show('home');renderHome();toast('記録が10分未満のため保存しませんでした');return}
+ const n={id:r.start,start:r.start,end:r.start+r.act.length*EP,act:r.act,mood:null};nights=nights.filter(x=>x.id!==n.id);nights.push(n);nights.sort((a,b)=>a.start-b.start);store();openReport(n.id)}
+document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'&&timer)lock()});
+addEventListener('beforeunload',e=>{if(timer){e.preventDefault();e.returnValue=''}});
+$('goBtn').onclick=()=>run({start:Date.now(),act:[]});
+const sb=$('stop'),sp=$('stopP');let lp=null;
+const lpUp=()=>{clearTimeout(lp);lp=null;sp.style.transition='none';sp.style.width='0'};
+sb.addEventListener('pointerdown',e=>{e.preventDefault();sp.style.transition='width 1.2s linear';sp.style.width='100%';lp=setTimeout(()=>{lpUp();finish()},1200)});
+for(const ev of['pointerup','pointerleave','pointercancel'])sb.addEventListener(ev,lpUp);
+sb.addEventListener('contextmenu',e=>e.preventDefault());
+sb.addEventListener('keydown',e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();finish()}});
+$('rsGo').onclick=()=>{const c=load(CUR,null);if(c&&Array.isArray(c.act))run(c)};
+$('rsSave').onclick=()=>{const c=load(CUR,null);if(c&&Array.isArray(c.act)){rec=c;acc={ss:0,n:0};finish()}};
+$('rsDrop').onclick=()=>{drop(CUR);renderHome();toast('途中の記録を破棄しました')};
+
+/* 分析 */
+function pct(a,p){const s=a.slice().sort((x,y)=>x-y);return s[Math.floor(p*(s.length-1))]}
+function analyze(n){
+ const a=n.act,N=a.length,valid=a.filter(v=>v!=null);
+ const noise=Math.max(pct(valid,.1)||.003,.0015);
+ const L=a.map(v=>v==null?null:Math.log2(Math.max(v/noise,1)));
+ const k=set.sens||3,W=3-(k-3)*.5,D=1.2-(k-3)*.2;
+ const win=i=>{const o=[];for(let j=i-2;j<=i+2;j++)if(j>=0&&j<N&&L[j]!=null)o.push(L[j]);return o};
+ const st=L.map((v,i)=>{if(v==null)return'x';const w=win(i);const m=w.reduce((s,x)=>s+x,0)/w.length;if(m>=W)return'w';if(Math.max(...w)<D)return'd';return'l'});
+ let on=-1;for(let i=0;i+10<=N&&on<0;i++){let ok=st[i]!=='x';for(let j=i;j<i+10&&ok;j++)if(st[j]==='w')ok=false;if(ok)on=i}
+ let off=-1;for(let i=N-1;i>=0;i--)if(st[i]==='d'||st[i]==='l'){off=i;break}
+ const bed=N/2;
+ if(on<0||off<on)return{none:true,st:st.map(s=>s==='x'?'x':'w'),L,bed,sleep:0,eff:0,score:0};
+ for(let i=0;i<on;i++)if(st[i]!=='x')st[i]='w';
+ for(let i=off+1;i<N;i++)if(st[i]!=='x')st[i]='w';
+ let sl=0,dp=0,waso=0,gap=0,run=0,rs=0,d1=0,d2=0;const wakes=[],mid=(on+off)/2;
+ for(let i=0;i<N;i++){const s=st[i];if(s==='x')gap++;if(i<on||i>off)continue;
+  if(s==='d'||s==='l'){sl++;if(s==='d'){dp++;if(i<mid)d1++;else d2++}}
+  if(s==='w'){waso++;if(!run)rs=i;run++}else{if(run>=6)wakes.push([rs,run]);run=0}}
+ for(let q=wakes.length-1;q>0;q--){const[a,b]=wakes[q-1],[c,d]=wakes[q];if(c-(a+b)<=6)wakes.splice(q-1,2,[a,c+d-a])}
+ const sleep=sl/2,eff=bed-gap/2>0?Math.round(sleep/(bed-gap/2)*100):0,lat=on/2,wm=waso/2;
+ const score=Math.round(40*cl(sleep/420)+30*cl((eff-70)/25)+15*(lat<=20?1:cl((60-lat)/40))+15*cl((90-wm)/70));
+ return{st,L,on,off,bed,sleep,eff,lat,waso:wm,wakes,deepPct:sl?dp/sl*100:0,d1,d2,gap:gap/2,score};
+}
+function notes(n,r){const g=[],w=[];
+ if(r.sleep>=420)g.push(`睡眠時間${dur(r.sleep)}で、成人の目安（6時間以上）を十分に満たしています`);else if(r.sleep>=360)w.push(`睡眠時間${dur(r.sleep)}は、目安の6時間をぎりぎり満たす水準です`);else w.push(`睡眠時間${dur(r.sleep)}は、目安の6時間を下回っています`);
+ if(r.eff>=85)g.push(`睡眠効率${Math.round(r.eff)}%は、目安の85%以上です`);else w.push(`睡眠効率${Math.round(r.eff)}%は目安の85%を下回っています。寝床で起きている時間が長めです`);
+ if(r.lat>30)w.push(`寝つくまで約${Math.round(r.lat)}分かかりました。眠気を感じてから寝床に入ると改善しやすくなります`);else if(r.lat<5)w.push('寝床に入ってすぐ眠っています。寝不足が溜まっているサインの可能性があります');else g.push(`約${Math.round(r.lat)}分で寝つけています`);
+ if(r.wakes.length)w.push('途中で目が覚めた時間：'+r.wakes.map(([i,l])=>`${hm(n.start+i*EP)}ごろ約${Math.round(l/2)}分`).join('、'));else g.push('途中で長く目が覚めた時間はありません');
+ if(r.sleep>120){if(r.d1>r.d2*1.2&&r.d1>0)g.push('深い眠りが前半に多く、理想的なパターンです');else w.push('前半の深い眠りが少なめでした')}
+ if(r.gap>=10)w.push(`計測が途切れた時間が約${Math.round(r.gap)}分あります（画面ロックやアプリの切り替えなど）`);
+ return{g,w}}
+
+/* ホーム */
+function renderHome(){
+ $('sens').value=set.sens;$('sensV').textContent=['','低い','やや低い','標準','やや高い','高い'][set.sens];
+ const env=[];if(!window.isSecureContext)env.push('このページは安全な接続（HTTPS）で開かれていないため、センサーが使えない可能性があります。');if(!('wakeLock' in navigator))env.push('このブラウザは画面の自動消灯を止められません。計測中は端末の設定で画面が消えないようにしてください。');
+ $('env').hidden=!env.length;$('env').innerHTML=env.map(t=>'<p style="margin:0">'+esc(t)+'</p>').join('');
+ const c=load(CUR,null),ok=!!(c&&Array.isArray(c.act));$('resume').hidden=!ok||!!timer;if(ok)$('resumeTxt').textContent=`${dl(c.start)} ${hm(c.start)}に開始した計測（${dur(c.act.length/2)}分を記録済み）が終了していません。`;
+ const last=nights.slice(-14).reverse();
+ $('trend').innerHTML=last.length?'<div class="ref"><span style="left:66.67%">6時間</span></div>'+last.map(n=>{const r=analyze(n);return`<button class="tr" data-id="${Number(n.id)}"><span>${md(n.end)}</span><span class="track"><span class="bar${r.sleep<360?' s':''}" style="width:${Math.min(100,r.sleep/540*100).toFixed(1)}%"></span></span><span class="v">${(r.sleep/60).toFixed(1)}h・${Math.round(r.eff)}%</span></button>`}).join('')+'<p class="mut" style="margin:8px 0 0">睡眠時間・睡眠効率。タップで詳細を表示します。</p>':'<p class="mut" style="margin:0">まだ記録がありません。今夜「おやすみ」を押すか、下の「サンプルを追加」で表示を試せます。</p>';
+}
+$('trend').onclick=e=>{const b=e.target.closest('.tr');if(b)openReport(+b.dataset.id)};
+$('sens').oninput=e=>{set.sens=+e.target.value;save(SET,set);renderHome()};
+
+/* レポート */
+let gr=null;new ResizeObserver(()=>{if(gr)gr()}).observe($('g'));
+function drawGraph(n,r){gr=()=>{const s=$('g'),W=s.clientWidth,H=s.clientHeight;if(!W)return;const N=n.act.length,x=i=>i/N*W,top=6,bh=14,gH=H-top-bh-30,by=top+gH+4;
+ const maxL=Math.max(5,...r.L.filter(v=>v!=null))*.9,y=v=>top+gH-Math.min(v/maxL,1)*gH;
+ const sm=r.L.map((v,i)=>{if(v==null)return null;let s=0,w=0;for(let j=-2;j<=2;j++){const u=r.L[i+j];if(u!=null){const k=3-Math.abs(j);s+=u*k;w+=k}}return s/w});
+ const segs=[];let c=null;sm.forEach((v,i)=>{if(v==null){c=null;return}if(!c){c=[];segs.push(c)}c.push([x(i+.5),y(v)])});
+ let p='',ar='';for(const sg of segs){const d=sg.map((q,k)=>(k?'L':'M')+q[0].toFixed(1)+','+q[1].toFixed(1)).join('');ar+=`<path d="${d}L${sg[sg.length-1][0].toFixed(1)},${top+gH}L${sg[0][0].toFixed(1)},${top+gH}Z" fill="#6ee7a8" opacity=".16"/>`;p+=`<path d="${d}" fill="none" stroke="#6ee7a8" stroke-width="1.5" stroke-linejoin="round"/>`}
+ const col={d:'#4466ea',l:'#93b4ff',w:'#ffb04a',x:'#3a4566'};let b='',i=0;while(i<N){let j=i;while(j<N&&r.st[j]===r.st[i])j++;b+=`<rect x="${x(i).toFixed(1)}" y="${by}" width="${(x(j)-x(i)+.6).toFixed(1)}" height="${bh}" fill="${col[r.st[i]]}"/>`;i=j}
+ let ax='';const step=W<520?2:1,d0=new Date(n.start);d0.setMinutes(0,0,0);
+ for(let t=d0.getTime()+36e5;t<n.end;t+=36e5){const h=new Date(t).getHours();const xx=x((t-n.start)/EP);ax+=`<line x1="${xx.toFixed(1)}" x2="${xx.toFixed(1)}" y1="${top}" y2="${by+bh}" stroke="#fff" stroke-opacity=".09"/>`;if(h%step===0&&xx>18&&xx<W-18)ax+=`<text x="${xx.toFixed(1)}" y="${H-6}" text-anchor="middle" font-size="12" fill="#a3b0d2">${h}:00</text>`}
+ s.setAttribute('viewBox',`0 0 ${W} ${H}`);s.innerHTML=ax+ar+p+b};gr()}
+function openReport(id){const i=nights.findIndex(n=>n.id===id);if(i<0){show('home');renderHome();return}
+ cur=id;delArm=false;$('del').textContent='この記録を削除';const n=nights[i],r=analyze(n);show('report');
+ $('rDate').textContent=dl(n.end);$('rTag').innerHTML=n.sample?'<span class="tag">サンプルデータ</span>':'';$('prev').disabled=i===0;$('next').disabled=i===nights.length-1;
+ const C=2*Math.PI*50;
+ $('ring').innerHTML=`<circle cx="60" cy="60" r="50" fill="none" stroke="#0b1530" stroke-width="12"/><circle cx="60" cy="60" r="50" fill="none" stroke="#ffd27a" stroke-width="12" stroke-linecap="round" stroke-dasharray="${(C*r.score/100).toFixed(1)} ${C.toFixed(1)}" transform="rotate(-90 60 60)"/><text x="60" y="66" text-anchor="middle" font-size="36" font-weight="700" fill="#eef2fb">${r.score}</text><text x="60" y="88" text-anchor="middle" font-size="12" fill="#a3b0d2">スコア</text>`;
+ $('big').innerHTML=`<div>睡眠時間</div><b>${dur(r.sleep)}</b><div>睡眠効率</div><b>${Math.round(r.eff)}%</b>`;
+ const S=[['就床時間',`${hm(n.start)}〜${hm(n.end)}`],['寝床にいた時間',dur(r.bed)],['寝つくまで',r.none?'—':'約'+Math.round(r.lat)+'分'],['途中で起きていた時間',r.none?'—':dur(r.waso)],['深い眠りの割合',r.none?'—':Math.round(r.deepPct)+'%'],['3分以上の目覚め',r.none?'—':r.wakes.length+'回']];
+ $('stats').innerHTML=S.map(([a,b])=>`<div>${a}<b>${esc(b)}</b></div>`).join('');
+ drawGraph(n,r);
+ const nt=r.none?{g:[],w:['この記録では眠っていた時間を判定できませんでした。スマホの置き場所や感度の設定を確認してください。']}:notes(n,r);
+ const li=a=>'<ul class="ev">'+a.map(t=>'<li>'+esc(t)+'</li>').join('')+'</ul>';
+ $('ev').innerHTML=(nt.g.length?'<h3 style="margin-top:0;color:var(--act)">良い点</h3>'+li(nt.g):'')+(nt.w.length?'<h3 style="color:var(--wake)">気になる点</h3>'+li(nt.w):'');
+ $('moods').innerHTML=['最悪','悪い','普通','良い','最高'].map((t,k)=>`<button data-m="${k+1}" aria-pressed="${n.mood===k+1}">${t}</button>`).join('');
+}
+$('moods').onclick=e=>{const b=e.target.closest('button');if(!b)return;const n=nights.find(x=>x.id===cur);if(!n)return;n.mood=+b.dataset.m;store();for(const x of $('moods').children)x.setAttribute('aria-pressed',x===b)};
+$('back').onclick=()=>{show('home');renderHome()};
+$('prev').onclick=()=>{const i=nights.findIndex(n=>n.id===cur);if(i>0)openReport(nights[i-1].id)};
+$('next').onclick=()=>{const i=nights.findIndex(n=>n.id===cur);if(i>=0&&i<nights.length-1)openReport(nights[i+1].id)};
+$('del').onclick=()=>{if(!delArm){delArm=true;$('del').textContent='もう一度押すと削除します';setTimeout(()=>{delArm=false;$('del').textContent='この記録を削除'},4000);return}nights=nights.filter(x=>x.id!==cur);store();show('home');renderHome();toast('記録を削除しました')};
+
+/* データ */
+$('exp').onclick=()=>{const bl=new Blob([JSON.stringify({app:'sleeplog',v:1,nights})],{type:'application/json'});const a=document.createElement('a');a.href=URL.createObjectURL(bl);const d=new Date();a.download=`sleeplog-${d.getFullYear()}${pad(d.getMonth()+1)}${pad(d.getDate())}.json`;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),5000)};
+$('imp').onchange=async e=>{const f=e.target.files[0];if(!f)return;try{const j=JSON.parse(await f.text());const arr=Array.isArray(j)?j:j.nights;if(!Array.isArray(arr))throw 0;let k=0;for(const n of arr){if(typeof n.start!=='number'||!Array.isArray(n.act))continue;const c={id:n.start,start:n.start,end:n.start+n.act.length*EP,act:n.act.map(v=>typeof v==='number'?v:null),mood:typeof n.mood==='number'?n.mood:null,sample:!!n.sample};nights=nights.filter(x=>x.id!==c.id);nights.push(c);k++}nights.sort((a,b)=>a.start-b.start);store();renderHome();toast(k+'件の記録を読み込みました')}catch(err){toast('読み込めませんでした。このアプリで書き出したファイルを選んでください')}e.target.value=''};
+$('smp').onclick=()=>{const e=new Date();e.setHours(6,5,0,0);if(e.getTime()>Date.now())e.setDate(e.getDate()-1);const N=840,start=e.getTime()-N*EP,act=[];let sd=7;const rnd=()=>(sd=sd*16807%2147483647)/2147483647;
+ for(let i=0;i<N;i++){const m=i/2,late=m/420;let v=.004*(1+rnd()*.6);
+  if(m<22)v=.05+rnd()*.25;else{const cy=(m-22)%95;if(cy>70&&cy<85&&rnd()<.35+late*.4)v=.02+rnd()*.15*(.5+late);if(rnd()<.02+late*.05)v+=rnd()*.12}
+  if(m>=345&&m<368)v=.06+rnd()*.3;if(m>=414)v=.08+rnd()*.3;act.push(+v.toFixed(5))}
+ nights=nights.filter(x=>x.id!==start);nights.push({id:start,start,end:start+N*EP,act,mood:null,sample:true});nights.sort((a,b)=>a.start-b.start);store();openReport(start)};
+
+$('origin').textContent='開いている場所：'+location.protocol+'//'+location.host+(window.isSecureContext?'（安全な接続）':'（安全でない接続）');
+renderHome();show('home');
+}
+</script>
+</body></html>
