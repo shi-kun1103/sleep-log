@@ -37,6 +37,8 @@ button:focus-visible,.btn:focus-within{outline:3px solid var(--moon);outline-off
 .bar{display:block;height:100%;border-radius:7px;background:var(--light)}.bar.s{background:var(--wake)}
 .tr .v{text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums;font-size:14px}
 .ref{position:relative;height:18px;margin:0 calc(6.6em + 8px) 0 calc(5.4em + 8px)}.ref span{position:absolute;font-size:12px;color:var(--mut);transform:translateX(-50%)}
+input[type=time],select{font:inherit;font-size:16px;color:inherit;background:var(--bg);border:1px solid var(--line);border-radius:10px;min-height:44px;padding:4px 10px}
+input[type=checkbox]{width:26px;height:26px;accent-color:var(--moon)}
 input[type=range]{width:100%;accent-color:var(--moon);height:44px}
 </style>
 <div class="hero"><div><h1>睡眠ログ</h1><p class="mut" style="margin:10px 0 0">スマホの加速度センサーで一晩の体の動きを記録し、翌朝に分析します。データはこの端末のブラウザ内にだけ保存され、外部には送信されません。</p></div>
@@ -44,6 +46,12 @@ input[type=range]{width:100%;accent-color:var(--moon);height:44px}
 <div id="env" class="card warn" hidden></div>
 <p class="mut" id="origin" style="margin:10px 4px 0;overflow-wrap:anywhere"></p>
 <div id="resume" class="card warn" hidden><h2>前回の計測が終了していません</h2><p class="mut" id="resumeTxt" style="margin-top:0"></p><div class="row"><button class="pri" id="rsGo">続きから再開</button><button id="rsSave">ここまでで保存</button><button id="rsDrop">破棄</button></div></div>
+<div class="card"><h2>スマートアラーム</h2>
+<label class="row" style="justify-content:space-between;min-height:44px"><span>アラームを使う</span><input type="checkbox" id="alOn"></label>
+<div class="row" style="margin-top:6px"><label for="alT">起床時刻</label><input type="time" id="alT"><label for="alW">の</label><select id="alW"><option value="15">15分前</option><option value="30">30分前</option><option value="45">45分前</option></select><span>から</span></div>
+<p class="mut" id="alTxt" style="margin:8px 0 10px"></p>
+<p class="mut" style="margin:0 0 10px">このページを開いたまま前面に出しているときだけ鳴ります。念のため、スマホの時計アプリでも設定時刻の少し後にアラームを入れておいてください。</p>
+<button id="alTest">音を試す</button></div>
 <button class="pri go" id="goBtn">おやすみ（計測を開始）</button>
 <div class="card"><h2>計測のしかた</h2><ol class="mut" style="margin:0;padding-left:1.3em">
 <li>充電ケーブルをつなぎ、画面の明るさを最小にします</li>
@@ -68,6 +76,11 @@ input[type=range]{width:100%;accent-color:var(--moon);height:44px}
 #stopP{position:absolute;left:0;top:0;bottom:0;width:0;background:#1d3756}#stop span{position:relative}
 </style>
 <div id="nclock">--:--</div><div id="nel" style="font-size:15px"></div><div style="font-size:13px"><span id="ndot"></span><span id="wl"></span></div>
+<div id="nal" style="font-size:13px"></div>
+<div id="ringBox" hidden style="position:fixed;inset:0;background:#14265a;color:#eef2fb;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:18px;padding:24px;z-index:5">
+<div style="font-size:clamp(56px,20vw,110px);font-weight:300;line-height:1" id="rgClock"></div><div id="rgMsg" style="font-size:17px"></div>
+<button class="pri" id="rgStop" style="width:min(320px,100%);min-height:72px;font-size:20px;border-radius:36px">止めて記録を終了</button>
+<button id="rgSnz" style="width:min(320px,100%);min-height:56px;border-radius:28px">スヌーズ（5分）</button></div>
 <button id="stop"><i id="stopP"></i><span>おはよう（長押しで終了）</span></button>
 </section>
 
@@ -114,7 +127,7 @@ const md=t=>{const d=new Date(t);return (d.getMonth()+1)+'/'+d.getDate()+'('+WD[
 const dl=t=>{const d=new Date(t);return (d.getMonth()+1)+'月'+d.getDate()+'日('+WD[d.getDay()]+')'};
 const cl=x=>Math.max(0,Math.min(1,x));
 let nights=load(KEY,[]);if(!Array.isArray(nights))nights=[];
-let set=load(SET,{sens:3});
+let set=load(SET,{sens:3});if(!set.al)set.al={on:false,t:'06:00',w:30};
 let cur=null,delArm=false;
 function toast(t){const e=$('toast');e.textContent=t;e.hidden=false;clearTimeout(toast.t);toast.t=setTimeout(()=>{e.hidden=true},3500)}
 function show(id){for(const v of['home','night','report'])$(v).hidden=v!==id;scrollTo(0,0)}
@@ -128,15 +141,33 @@ const motionMsg={unsupported:'このブラウザは加速度センサーに対�
 let chkT=null;
 $('chk').onclick=async()=>{const r=await enableMotion();if(r!=='ok'){$('chkTxt').textContent=motionMsg[r];return}const t0=Date.now();clearInterval(chkT);chkT=setInterval(()=>{$('mtr').style.width=Math.min(100,Math.max(0,(Math.log10(live+1e-5)+2.6)*40))+'%';const el=Date.now()-t0;if(el>2500&&Date.now()-lastEvt>2000)$('chkTxt').textContent='センサーの値を受け取れていません。HTTPSのページで開いているか確認してください。';else if(el>600)$('chkTxt').textContent='センサーは動作しています。揺らすとバーが伸びます。';if(el>20000){clearInterval(chkT);$('mtr').style.width='0'}},200)};
 
+/* アラーム */
+let actx=null,alT=null,ringing=false;
+function unlockAudio(){try{if(!actx)actx=new(window.AudioContext||window.webkitAudioContext)();actx.resume();const o=actx.createOscillator(),g=actx.createGain();g.gain.value=.0001;o.connect(g).connect(actx.destination);o.start();o.stop(actx.currentTime+.05)}catch(e){}}
+function beep(v){if(!actx)return;try{actx.resume()}catch(e){}const t=actx.currentTime;for(let k=0;k<3;k++){const o=actx.createOscillator(),g=actx.createGain(),s0=t+k*.25;o.type='sine';o.frequency.value=k===2?1175:880;g.gain.setValueAtTime(0,s0);g.gain.linearRampToValueAtTime(v,s0+.02);g.gain.linearRampToValueAtTime(0,s0+.18);o.connect(g).connect(actx.destination);o.start(s0);o.stop(s0+.2)}}
+function startRing(smart){if(ringing||!rec)return;ringing=true;if(!rec.alarm.fired){rec.alarm.fired=Date.now();rec.alarm.smart=smart}save(CUR,rec);const t0=Date.now();
+ $('rgClock').textContent=hm(t0);$('rgMsg').textContent=smart?'眠りが浅くなったので起こしました':'設定した時刻になりました';$('ringBox').hidden=false;
+ const f=()=>{const el=(Date.now()-t0)/1000;beep(Math.min(.9,.12+el/60*.78));try{navigator.vibrate&&navigator.vibrate(400)}catch(e){}if(el>900)stopRing()};f();alT=setInterval(f,1200)}
+function stopRing(){clearInterval(alT);alT=null;ringing=false;$('ringBox').hidden=true;try{navigator.vibrate&&navigator.vibrate(0)}catch(e){}}
+function lightNow(){const v=rec.act.filter(x=>x!=null);if(v.length<20)return false;const nz=Math.max(pct(v,.1),.0015),thr=2.5-((set.sens||3)-3)*.4;return rec.act.slice(-2).some(x=>x!=null&&Math.log2(Math.max(x/nz,1))>=thr)}
+function alarmLine(){const a=rec&&rec.alarm;if(!a){$('nal').textContent='アラームなし';return}$('nal').textContent=a.snooze?'スヌーズ中：'+hm(a.snooze)+'に再び鳴ります':a.fired?'アラーム済み':`アラーム ${hm(a.at)}（${hm(a.at-a.w*60000)}から浅い眠りで鳴ります）`}
+function alarmCheck(now,newEp){const a=rec.alarm;if(!a||ringing)return;if(a.snooze){if(now>=a.snooze){a.snooze=0;startRing(false)}return}if(a.fired)return;if(now>=a.at)startRing(false);else if(newEp&&now>=a.at-a.w*60000&&lightNow())startRing(true)}
+$('rgStop').onclick=()=>{stopRing();finish()};
+$('rgSnz').onclick=()=>{stopRing();if(rec){rec.alarm.snooze=Date.now()+300000;save(CUR,rec);alarmLine()}};
+$('alTest').onclick=()=>{unlockAudio();beep(.5);setTimeout(()=>beep(.5),900);$('alTxt').textContent='音が聞こえなければ、端末のメディア音量（音楽や動画の音量）を上げてください。'};
+const alSave=()=>{set.al={on:$('alOn').checked,t:$('alT').value||'06:00',w:+$('alW').value};save(SET,set);alDesc()};
+function alDesc(){const a=set.al;if(!a.on){$('alTxt').textContent='オフ：アラームは鳴りません。';return}const[h,m]=a.t.split(':').map(Number),d=new Date();d.setHours(h,m-a.w,0,0);$('alTxt').textContent=`${hm(d)}〜${h}:${String(m).padStart(2,'0')}の間で、体が動いて眠りが浅くなったときに鳴ります。浅くならなければ${h}:${String(m).padStart(2,'0')}に鳴ります。`}
+for(const id of['alOn','alT','alW'])$(id).onchange=alSave;
+
 /* 計測 */
 let rec=null,timer=null,wl=null;
 async function lock(){try{if('wakeLock' in navigator){wl=await navigator.wakeLock.request('screen');return true}}catch(e){}return false}
-async function run(r){const m=await enableMotion();if(m!=='ok'){toast(motionMsg[m]);return}rec=r;acc={ss:0,n:0};mv=null;save(CUR,rec);clearInterval(timer);timer=setInterval(tick,1000);show('night');tick();const ok=await lock();$('wl').textContent=ok?'画面は自動では消えません':'画面が自動で消えないよう、端末の設定を確認してください'}
-function tick(){const now=Date.now();if(now>=rec.start+(rec.act.length+1)*EP){rec.act.push(acc.n>=5?+Math.sqrt(acc.ss/acc.n).toFixed(5):null);acc={ss:0,n:0};while(now>=rec.start+(rec.act.length+1)*EP)rec.act.push(null);save(CUR,rec)}$('nclock').textContent=hm(now);$('nel').textContent='計測中 '+dur((now-rec.start)/60000);$('ndot').style.background=now-lastEvt<3000?'#2f7a55':'#6a2c2c'}
-function finish(){clearInterval(timer);timer=null;const r=rec;rec=null;if(!r)return;const tail=Date.now()-(r.start+r.act.length*EP);if(acc.n>=5&&tail>10000&&tail<EP)r.act.push(+Math.sqrt(acc.ss/acc.n).toFixed(5));acc={ss:0,n:0};try{if(wl)wl.release()}catch(e){}wl=null;drop(CUR);
+async function run(r){unlockAudio();if(!('alarm' in r)){r.alarm=null;if(set.al.on){const[h,mi]=set.al.t.split(':').map(Number),d=new Date();d.setHours(h,mi,0,0);if(d.getTime()<=Date.now())d.setDate(d.getDate()+1);r.alarm={at:d.getTime(),w:set.al.w,fired:0,smart:false,snooze:0}}}const m=await enableMotion();if(m!=='ok'){toast(motionMsg[m]);return}rec=r;acc={ss:0,n:0};mv=null;save(CUR,rec);clearInterval(timer);timer=setInterval(tick,1000);show('night');tick();alarmLine();const ok=await lock();$('wl').textContent=ok?'画面は自動では消えません':'画面が自動で消えないよう、端末の設定を確認してください'}
+function tick(){if(!rec)return;const now=Date.now();let ne=false;if(now>=rec.start+(rec.act.length+1)*EP){ne=true;rec.act.push(acc.n>=5?+Math.sqrt(acc.ss/acc.n).toFixed(5):null);acc={ss:0,n:0};while(now>=rec.start+(rec.act.length+1)*EP)rec.act.push(null);save(CUR,rec)}$('nclock').textContent=hm(now);$('nel').textContent='計測中 '+dur((now-rec.start)/60000);$('ndot').style.background=now-lastEvt<3000?'#2f7a55':'#6a2c2c';alarmCheck(now,ne);if(ne)alarmLine()}
+function finish(){stopRing();clearInterval(timer);timer=null;const r=rec;rec=null;if(!r)return;const tail=Date.now()-(r.start+r.act.length*EP);if(acc.n>=5&&tail>10000&&tail<EP)r.act.push(+Math.sqrt(acc.ss/acc.n).toFixed(5));acc={ss:0,n:0};try{if(wl)wl.release()}catch(e){}wl=null;drop(CUR);
  if(r.act.length<20){show('home');renderHome();toast('記録が10分未満のため保存しませんでした');return}
- const n={id:r.start,start:r.start,end:r.start+r.act.length*EP,act:r.act,mood:null};nights=nights.filter(x=>x.id!==n.id);nights.push(n);nights.sort((a,b)=>a.start-b.start);store();openReport(n.id)}
-document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'&&timer)lock()});
+ const n={id:r.start,start:r.start,end:r.start+r.act.length*EP,act:r.act,mood:null,alarm:r.alarm&&r.alarm.fired?{fired:r.alarm.fired,smart:!!r.alarm.smart}:null};nights=nights.filter(x=>x.id!==n.id);nights.push(n);nights.sort((a,b)=>a.start-b.start);store();openReport(n.id)}
+let hidAt=0;document.addEventListener('visibilitychange',()=>{if(!timer)return;if(document.visibilityState==='hidden')hidAt=Date.now();else{lock();if(hidAt&&Date.now()-hidAt>60000)toast('ページが裏に回っていた約'+Math.round((Date.now()-hidAt)/60000)+'分間は、計測が止まっていました');hidAt=0}});
 addEventListener('beforeunload',e=>{if(timer){e.preventDefault();e.returnValue=''}});
 $('goBtn').onclick=()=>run({start:Date.now(),act:[]});
 const sb=$('stop'),sp=$('stopP');let lp=null;
@@ -184,7 +215,7 @@ function notes(n,r){const g=[],w=[];
 
 /* ホーム */
 function renderHome(){
- $('sens').value=set.sens;$('sensV').textContent=['','低い','やや低い','標準','やや高い','高い'][set.sens];
+ $('alOn').checked=!!set.al.on;$('alT').value=set.al.t;$('alW').value=String(set.al.w);alDesc();$('sens').value=set.sens;$('sensV').textContent=['','低い','やや低い','標準','やや高い','高い'][set.sens];
  const env=[];if(!window.isSecureContext)env.push('このページは安全な接続（HTTPS）で開かれていないため、センサーが使えない可能性があります。');if(!('wakeLock' in navigator))env.push('このブラウザは画面の自動消灯を止められません。計測中は端末の設定で画面が消えないようにしてください。');
  $('env').hidden=!env.length;$('env').innerHTML=env.map(t=>'<p style="margin:0">'+esc(t)+'</p>').join('');
  const c=load(CUR,null),ok=!!(c&&Array.isArray(c.act));$('resume').hidden=!ok||!!timer;if(ok)$('resumeTxt').textContent=`${dl(c.start)} ${hm(c.start)}に開始した計測（${dur(c.act.length/2)}分を記録済み）が終了していません。`;
@@ -211,10 +242,10 @@ function openReport(id){const i=nights.findIndex(n=>n.id===id);if(i<0){show('hom
  const C=2*Math.PI*50;
  $('ring').innerHTML=`<circle cx="60" cy="60" r="50" fill="none" stroke="#0b1530" stroke-width="12"/><circle cx="60" cy="60" r="50" fill="none" stroke="#ffd27a" stroke-width="12" stroke-linecap="round" stroke-dasharray="${(C*r.score/100).toFixed(1)} ${C.toFixed(1)}" transform="rotate(-90 60 60)"/><text x="60" y="66" text-anchor="middle" font-size="36" font-weight="700" fill="#eef2fb">${r.score}</text><text x="60" y="88" text-anchor="middle" font-size="12" fill="#a3b0d2">スコア</text>`;
  $('big').innerHTML=`<div>睡眠時間</div><b>${dur(r.sleep)}</b><div>睡眠効率</div><b>${Math.round(r.eff)}%</b>`;
- const S=[['就床時間',`${hm(n.start)}〜${hm(n.end)}`],['寝床にいた時間',dur(r.bed)],['寝つくまで',r.none?'—':'約'+Math.round(r.lat)+'分'],['途中で起きていた時間',r.none?'—':dur(r.waso)],['深い眠りの割合',r.none?'—':Math.round(r.deepPct)+'%'],['3分以上の目覚め',r.none?'—':r.wakes.length+'回']];
+ const S=[['就床時間',`${hm(n.start)}〜${hm(n.end)}`],['寝床にいた時間',dur(r.bed)],['寝つくまで',r.none?'—':'約'+Math.round(r.lat)+'分'],['途中で起きていた時間',r.none?'—':dur(r.waso)],['深い眠りの割合',r.none?'—':Math.round(r.deepPct)+'%'],['3分以上の目覚め',r.none?'—':r.wakes.length+'回']];if(n.alarm)S.push(['アラーム',hm(n.alarm.fired)+(n.alarm.smart?'（浅い眠りで）':'（設定時刻）')]);
  $('stats').innerHTML=S.map(([a,b])=>`<div>${a}<b>${esc(b)}</b></div>`).join('');
  drawGraph(n,r);
- const nt=r.none?{g:[],w:['この記録では眠っていた時間を判定できませんでした。スマホの置き場所や感度の設定を確認してください。']}:notes(n,r);
+ const vf=n.act.filter(v=>v!=null).length/n.act.length;const nt=vf<.2?{g:[],w:['この記録は、ほとんどの時間でセンサーの値を受け取れませんでした。計測中にほかのアプリを開いたり画面が消えたりして、ページが裏に回っていた可能性があります。計測中は、このページを前面に表示したままにしてください（熟睡アラームなど、ほかの計測アプリとの同時使用はできません）。']}:r.none?{g:[],w:['この記録では眠っていた時間を判定できませんでした。スマホの置き場所や感度の設定を確認してください。']}:notes(n,r);
  const li=a=>'<ul class="ev">'+a.map(t=>'<li>'+esc(t)+'</li>').join('')+'</ul>';
  $('ev').innerHTML=(nt.g.length?'<h3 style="margin-top:0;color:var(--act)">良い点</h3>'+li(nt.g):'')+(nt.w.length?'<h3 style="color:var(--wake)">気になる点</h3>'+li(nt.w):'');
  $('moods').innerHTML=['最悪','悪い','普通','良い','最高'].map((t,k)=>`<button data-m="${k+1}" aria-pressed="${n.mood===k+1}">${t}</button>`).join('');
